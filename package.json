@@ -151,16 +151,16 @@
   "overrides": {
     "open": "^11.0.0",
     "eslint": {
-      "minimatch": "^11.0.5"
+      "minimatch": "^11.0.10"
     },
     "dpdm": {
-      "glob": "^14.0.4",
-      "minimatch": "^11.0.5"
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
     },
-    "glob": "^14.0.4",
-    "minimatch": "^11.0.5",
+    "glob": "^14.0.7",
+    "minimatch": "^11.0.10",
     "typescript-eslint": {
-      "minimatch": "^11.0.5"
+      "minimatch": "^11.0.10"
     },
     "deepmerge": "^4.2.1"
   },
