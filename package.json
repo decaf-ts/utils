@@ -114,7 +114,7 @@
   },
   "homepage": "https://github.com/decaf-ts/utils#readme",
   "dependencies": {
-    "@decaf-ts/logging": "^0.30.1",
+    "@decaf-ts/logging": "^1.0.0",
     "@eslint/js": "^10.0.1",
     "@rollup/plugin-commonjs": "^29.0.3",
     "@rollup/plugin-json": "^6.1.0",
