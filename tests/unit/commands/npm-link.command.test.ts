@@ -126,6 +126,102 @@ function hubWorkspace(): string {
   return dir;
 }
 
+function nonLibHubWorkspace(): string {
+  const dir = makeScratchDir("npm-link-hub-nonlib-");
+  writeGitModules(dir, ["core", "for-nest", "app"]);
+  writePackageJson(dir, { name: "@decaf-ts/fake-root", version: "1.0.0" });
+  addModule(dir, "core", { name: "@decaf-ts/core" });
+  addModule(dir, "for-nest", {
+    name: "@decaf-ts/for-nest",
+    dependencies: {
+      "@decaf-ts/core": "^1.0.0",
+      "@nestjs/core": "^12.4.0",
+    },
+    installed: ["@decaf-ts/core"],
+  });
+  // installed packages without a lib/ build output, like every @nestjs/* package
+  const hubNest = path.join(
+    dir,
+    "for-nest",
+    "node_modules",
+    "@nestjs",
+    "core"
+  );
+  fs.mkdirSync(hubNest, { recursive: true });
+  fs.writeFileSync(path.join(hubNest, "index.js"), "hub", "utf-8");
+  addModule(dir, "app", {
+    name: "@decaf-ts/app",
+    dependencies: {
+      "@decaf-ts/core": "^1.0.0",
+      "@nestjs/core": "^12.5.1",
+    },
+    installed: ["@decaf-ts/core"],
+  });
+  const appNest = path.join(dir, "app", "node_modules", "@nestjs", "core");
+  fs.mkdirSync(appNest, { recursive: true });
+  fs.writeFileSync(path.join(appNest, "index.js"), "app", "utf-8");
+  return dir;
+}
+
+function traversalWorkspace(): {
+  dir: string;
+  victim: string;
+  victimLib: string;
+} {
+  const dir = makeScratchDir("npm-link-traversal-");
+  writeGitModules(dir, ["for-nest", "app"]);
+  writePackageJson(dir, { name: "@decaf-ts/fake-root", version: "1.0.0" });
+  addModule(dir, "for-nest", { name: "@decaf-ts/for-nest" });
+  // an installed package outside the consuming module that a hostile
+  // dependency name would reach through "..". The sentinel lives inside the
+  // resolved link/delete target (<victim>/lib) so the vulnerable pre-fix code
+  // actually reaches it: the link path deletes and re-symlinks it, the unlink
+  // path rm -rf's the whole package directory.
+  const victim = path.join(dir, "victim", "node_modules", "precious");
+  const victimLib = path.join(victim, "lib");
+  fs.mkdirSync(victimLib, { recursive: true });
+  fs.writeFileSync(
+    path.join(victimLib, "irreplaceable.txt"),
+    "keep",
+    "utf-8"
+  );
+  addModule(dir, "app", {
+    name: "@decaf-ts/app",
+    dependencies: {
+      "@decaf-ts/../../../victim/node_modules/precious": "^1.0.0",
+    },
+  });
+  return { dir, victim, victimLib };
+}
+
+function missingScopeWorkspace(): { dir: string; appNest: string } {
+  const dir = makeScratchDir("npm-link-missing-scope-");
+  writeGitModules(dir, ["for-nest", "app"]);
+  writePackageJson(dir, { name: "@decaf-ts/fake-root", version: "1.0.0" });
+  addModule(dir, "for-nest", {
+    name: "@decaf-ts/for-nest",
+    dependencies: { "@nestjs/core": "^12.4.0" },
+  });
+  const hubNest = path.join(
+    dir,
+    "for-nest",
+    "node_modules",
+    "@nestjs",
+    "core"
+  );
+  fs.mkdirSync(hubNest, { recursive: true });
+  fs.writeFileSync(path.join(hubNest, "index.js"), "hub", "utf-8");
+  // app declares the dependency but has no node_modules/@nestjs directory yet
+  addModule(dir, "app", {
+    name: "@decaf-ts/app",
+    dependencies: { "@nestjs/core": "^12.5.1" },
+  });
+  return {
+    dir,
+    appNest: path.join(dir, "app", "node_modules", "@nestjs", "core"),
+  };
+}
+
 function decafSourceWorkspace(): { dir: string; src: string } {
   const dir = makeScratchDir("npm-link-src-");
   writeGitModules(dir, ["app"]);
@@ -497,6 +593,138 @@ describe("NpmLinkCommand hub centering", () => {
 
     expect(fs.realpathSync(hubCore)).toBe(path.resolve(dir, "core", "lib"));
     expect(fs.realpathSync(appCore)).toBe(path.resolve(dir, "core", "lib"));
+  });
+});
+
+describe("NpmLinkCommand hub centering of non-lib packages", () => {
+  it("links an installed package whole when it has no lib output", async () => {
+    const dir = nonLibHubWorkspace();
+
+    await runIn(dir, {
+      operation: "link",
+      excludes: [],
+      hub: "for-nest",
+      packages: ["@nestjs/*"],
+      mainPackagePath: path.join(
+        dir,
+        "for-nest",
+        "node_modules",
+        "@nestjs"
+      ),
+    });
+
+    const appNest = path.join(
+      dir,
+      "app",
+      "node_modules",
+      "@nestjs",
+      "core"
+    );
+    const hubNest = path.join(
+      dir,
+      "for-nest",
+      "node_modules",
+      "@nestjs",
+      "core"
+    );
+
+    // the consumer's stale copy is replaced by a whole-package symlink to the
+    // hub's single physical instance
+    expect(symlinkTarget(appNest)).toBe(true);
+    expect(fs.realpathSync(appNest)).toBe(fs.realpathSync(hubNest));
+    expect(fs.readFileSync(path.join(appNest, "index.js"), "utf-8")).toBe(
+      "hub"
+    );
+    // the hub's own installed copy is left as a real directory
+    expect(fs.lstatSync(hubNest).isSymbolicLink()).toBe(false);
+  });
+
+  it("still links lib outputs for built packages in the same run", async () => {
+    const dir = nonLibHubWorkspace();
+
+    await runIn(dir, {
+      operation: "link",
+      excludes: [],
+      hub: "for-nest",
+      packages: ["@nestjs/*"],
+      mainPackagePath: path.join(
+        dir,
+        "for-nest",
+        "node_modules",
+        "@nestjs"
+      ),
+    });
+
+    const appCore = path.join(
+      dir,
+      "app",
+      "node_modules",
+      "@decaf-ts",
+      "core",
+      "lib"
+    );
+
+    expect(fs.realpathSync(appCore)).toBe(path.resolve(dir, "core", "lib"));
+  });
+
+  it("rejects a dependency name that escapes node_modules instead of deleting outside it", async () => {
+    const { dir, victim, victimLib } = traversalWorkspace();
+
+    await runIn(dir, {
+      operation: "link",
+      excludes: [],
+      hub: "for-nest",
+    });
+
+    // the resolved delete/link target survives as a real directory: the
+    // vulnerable pre-fix code deletes <victim>/lib and swaps it for a
+    // self-referential symlink (reading it then throws ELOOP)
+    expect(fs.lstatSync(victimLib).isSymbolicLink()).toBe(false);
+    expect(
+      fs.readFileSync(path.join(victimLib, "irreplaceable.txt"), "utf-8")
+    ).toBe("keep");
+    expect(fs.lstatSync(victim).isSymbolicLink()).toBe(false);
+  });
+
+  it("rejects a dependency name that escapes node_modules on unlink instead of deleting outside it", async () => {
+    const { dir, victim, victimLib } = traversalWorkspace();
+
+    await runIn(dir, { operation: "unlink", excludes: [] });
+
+    // the vulnerable pre-fix unlink path rm -rf'd the whole resolved package
+    // directory; the fixed path leaves it completely intact
+    expect(fs.existsSync(victim)).toBe(true);
+    expect(fs.lstatSync(victim).isDirectory()).toBe(true);
+    expect(
+      fs.readFileSync(path.join(victimLib, "irreplaceable.txt"), "utf-8")
+    ).toBe("keep");
+  });
+
+  it("creates the consumer's scoped node_modules dir when the whole-package target is missing", async () => {
+    const { dir, appNest } = missingScopeWorkspace();
+
+    await withExitSpy(async (exitSpy) => {
+      await runIn(dir, {
+        operation: "link",
+        excludes: [],
+        hub: "for-nest",
+        packages: ["@nestjs/*"],
+        mainPackagePath: path.join(
+          dir,
+          "for-nest",
+          "node_modules",
+          "@nestjs"
+        ),
+      });
+
+      expect(exitSpy).not.toHaveBeenCalledWith(1);
+      expect(symlinkTarget(appNest)).toBe(true);
+      expect(fs.realpathSync(appNest)).toBe(
+        fs.realpathSync(
+          path.join(dir, "for-nest", "node_modules", "@nestjs", "core")
+        )
+      );
+    });
   });
 });
 

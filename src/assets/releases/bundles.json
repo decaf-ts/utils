@@ -169,7 +169,7 @@
       "forms",
       "rest"
     ],
-    "license": "MPL-2.0 OR AGPL-3.0",
+    "license": "MPL-2.0",
     "devDependencies": [
       "@decaf-ts/utils",
       "@decaf-ts/cli"

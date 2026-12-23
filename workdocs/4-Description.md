@@ -7,6 +7,7 @@ The CLI module provides a structured framework for creating command-line applica
 - Abstract `Command` class for implementing custom CLI commands with standardized input handling, logging, and execution flow
 - Command option handling with support for common flags like verbose, version, help, etc.
 - Standardized command execution flow with proper error handling
+- Built-in commands exposed as standalone bins and through `decaf utils ...`: `build-scripts`, `compile-matrix`, `credentials`, `mirror-repo`, `modules`, `npm-link`, `npm-token`, `release-chain`, `release-chain-dispatch`, `run-all`, `tag-release`, `bundle`, and `build-docs`
 
 #### Input Module
 The Input module offers tools for handling user input and command-line arguments:
@@ -19,8 +20,9 @@ The Input module offers tools for handling user input and command-line arguments
 The Utils module contains a wide range of utility functions:
 - **File System Operations**: Reading, writing, copying, and deleting files and directories
 - **Package Management**: Retrieving package information, managing dependencies, and version handling
-- **HTTP Utilities**: Simple client for downloading files from URLs
-- **Text Processing**: String interpolation, case conversion (camelCase, snake_case, etc.), and regular expression utilities
+- **HTTP Utilities**: Simple client for downloading files from URLs (`HttpClient.downloadFile`)
+- **Process Utilities**: `runCommand`, `spawnCommand`, `lockify`, and `chainAbortController` for spawning and coordinating child processes
+- **Text Processing**: `patchString`/`patchFile` literal replacement helpers. Case conversion and placeholder interpolation (`toCamelCase`, `toSnakeCase`, `toENVFormat`, `patchPlaceholders`, etc.) live in `@decaf-ts/logging`, not `@decaf-ts/utils`.
 - **Environment Handling**: Working with environment variables and configuration
 
 #### Writers Module
