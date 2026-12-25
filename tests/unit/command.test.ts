@@ -21,8 +21,11 @@ class TestCommand extends Command<any, any> {
 describe("Command", () => {
   let command: TestCommand;
   let mockLogger: any;
+  let originalBannerEnv: string | undefined;
 
   beforeEach(() => {
+    originalBannerEnv = process.env.BANNER;
+    delete process.env.BANNER;
     mockLogger = {
       info: jest.fn(),
       error: jest.fn(),
@@ -33,6 +36,8 @@ describe("Command", () => {
   });
 
   afterEach(() => {
+    if (originalBannerEnv === undefined) delete process.env.BANNER;
+    else process.env.BANNER = originalBannerEnv;
     jest.clearAllMocks();
   });
 

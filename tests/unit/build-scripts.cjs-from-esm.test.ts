@@ -1,7 +1,14 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { BuildScripts } from "../../src";
+import { Logging } from "@decaf-ts/logging";
+import { buildCjsFromEsm } from "../../src/cli/commands/build-scripts/compile";
+
+const ctx = {
+  log: Logging.for("BuildScriptsTest"),
+  pkgName: "test-package",
+  pkgVersion: "1.0.0",
+};
 
 describe("BuildScripts.buildCjsFromEsm", () => {
   it("keeps emitted paths consistent for filenames containing dots", async () => {
@@ -27,10 +34,9 @@ describe("BuildScripts.buildCjsFromEsm", () => {
     fs.writeFileSync(esmFile, "export const answer = 42;\n", "utf8");
 
     try {
-      const scripts = new BuildScripts();
       process.chdir(tempDir);
 
-      await (scripts as any).buildCjsFromEsm(false);
+      await buildCjsFromEsm(ctx, false);
 
       expect(fs.existsSync(cjsFile)).toBe(true);
       expect(fs.existsSync(mapFile)).toBe(true);
@@ -77,10 +83,9 @@ describe("BuildScripts.buildCjsFromEsm", () => {
     );
 
     try {
-      const scripts = new BuildScripts();
       process.chdir(tempDir);
 
-      await (scripts as any).buildCjsFromEsm(false);
+      await buildCjsFromEsm(ctx, false);
 
       const output = fs.readFileSync(cjsFile, "utf8");
 
@@ -91,6 +96,28 @@ describe("BuildScripts.buildCjsFromEsm", () => {
       expect(lines[lines.length - 1]).toBe(
         "//# sourceMappingURL=self-referencing.cjs.map"
       );
+    } finally {
+      process.chdir(originalCwd);
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("copies JSON assets from lib/esm into lib/cjs", async () => {
+    const originalCwd = process.cwd();
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "decaf-build-cjs-"));
+    const esmAsset = path.join(tempDir, "lib", "esm", "assets", "new.json");
+    const cjsAsset = path.join(tempDir, "lib", "cjs", "assets", "new.json");
+
+    fs.mkdirSync(path.dirname(esmAsset), { recursive: true });
+    fs.writeFileSync(esmAsset, '{"value":"fresh"}\n', "utf8");
+
+    try {
+      process.chdir(tempDir);
+
+      await buildCjsFromEsm(ctx, false);
+
+      expect(fs.existsSync(cjsAsset)).toBe(true);
+      expect(fs.readFileSync(cjsAsset, "utf8")).toBe('{"value":"fresh"}\n');
     } finally {
       process.chdir(originalCwd);
       fs.rmSync(tempDir, { recursive: true, force: true });

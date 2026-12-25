@@ -1,6 +1,7 @@
 import { Command } from "../command";
 import { CommandOptions } from "../types";
 import { DefaultCommandOptions, DefaultCommandValues } from "../constants";
+import { withCommonOptions } from "../options";
 import {
   dispatchReleaseChainWorkflow,
   runReleaseChain,
@@ -65,10 +66,86 @@ type ReleaseChainAnswerMap = {
   [K in keyof typeof releaseChainArgs]: unknown;
 };
 
+/**
+ * @class ReleaseChainCommand
+ * @extends {Command}
+ * @description Runs the decaf-ts release-chain propagation locally.
+ * @summary Discovers the package name and release metadata, then updates downstream
+ * repositories in the release chain, accepting branch, repository, token, and
+ * submodule overrides from options or environment variables.
+ * @example
+ * import { ReleaseChainCommand } from "@decaf-ts/utils";
+ * await new ReleaseChainCommand().executeWith({ branch: "main", package: "@decaf-ts/utils" });
+ * @memberOf module:utils
+ */
 export class ReleaseChainCommand extends Command<
   CommandOptions<typeof releaseChainArgs>,
   void
 > {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `chain` release-chain command.
+   * @summary Defines the command flags, aliases, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "chain",
+      aliases: ["run"],
+      description: "Run release chain locally",
+      options: [
+        {
+          name: "branch",
+          flag: "--branch <name>",
+          description: "Branch to update downstream repositories",
+          type: "string",
+        },
+        {
+          name: "current",
+          flag: "--current <owner/repo>",
+          description:
+            "Current repository slug to resume after in the chain",
+          type: "string",
+        },
+        {
+          name: "package",
+          flag: "--package <name>",
+          description: "Override detected package name for dependency updates",
+          type: "string",
+        },
+        {
+          name: "token",
+          flag: "--token <token>",
+          description: "GitHub token for cloning and pushing",
+          type: "string",
+        },
+        {
+          name: "submoduleFile",
+          flag: "--submodule-file <file>",
+          description:
+            "Override submodule file name (default .gitsubmodule)",
+          type: "string",
+        },
+        {
+          name: "submodulePath",
+          flag: "--submodule-path <path>",
+          description: "Use a local submodule file instead of downloading",
+          type: "string",
+        },
+        {
+          name: "targetBase",
+          flag: "--target-base <branch>",
+          description:
+            "Base branch to open downstream pull requests against",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\nThis command resolves missing meta, branch, and package values from git and environment variables when possible.",
+    },
+    "Show release-chain version"
+  );
+
   constructor() {
     super(
       "ReleaseChain",
@@ -157,10 +234,83 @@ export class ReleaseChainCommand extends Command<
   }
 }
 
+/**
+ * @class ReleaseChainDispatchCommand
+ * @extends {Command}
+ * @description Dispatches the GitHub Actions release-chain workflow.
+ * @summary Triggers the release-chain workflow with explicit branch, repository, workflow,
+ * ref, token, and target-base inputs, falling back to git detection for missing values.
+ * @example
+ * import { ReleaseChainDispatchCommand } from "@decaf-ts/utils";
+ * await new ReleaseChainDispatchCommand().executeWith({ repo: "decaf-ts/core", ref: "main" });
+ * @memberOf module:utils
+ */
 export class ReleaseChainDispatchCommand extends Command<
   CommandOptions<typeof releaseChainArgs>,
   void
 > {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `dispatch` release-chain command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "dispatch",
+      description:
+        "Dispatch the GitHub Actions release-chain workflow with explicit inputs",
+      options: [
+        {
+          name: "branch",
+          flag: "--branch <name>",
+          description: "Branch to evaluate in downstream repositories",
+          type: "string",
+        },
+        {
+          name: "current",
+          flag: "--current <owner/repo>",
+          description: "Repository slug that triggered the release chain",
+          type: "string",
+        },
+        {
+          name: "workflow",
+          flag: "--workflow <file>",
+          description: "Workflow file name (default release-chain.yaml)",
+          type: "string",
+        },
+        {
+          name: "repo",
+          flag: "--repo <owner/repo>",
+          description: "Target repository slug where the workflow lives",
+          type: "string",
+        },
+        {
+          name: "token",
+          flag: "--token <token>",
+          description: "GitHub token for dispatching workflows",
+          type: "string",
+        },
+        {
+          name: "ref",
+          flag: "--ref <ref>",
+          description: "Git ref to dispatch the workflow on",
+          type: "string",
+        },
+        {
+          name: "targetBase",
+          flag: "--target-base <branch>",
+          description:
+            "Base branch to open downstream pull requests against",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\nThis command dispatches the GitHub Actions workflow directly and falls back to git detection for missing meta or branch values.",
+    },
+    "Show release-chain version"
+  );
+
   constructor() {
     super(
       "ReleaseChainDispatch",

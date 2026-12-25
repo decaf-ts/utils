@@ -5,6 +5,7 @@ import path from "node:path";
 import { LoggingConfig } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { CommandDefinition, defineCommand, withCommonOptions } from "../options";
 import { UserInput } from "../../input/input";
 import { printCommandHelp } from "./help.command";
 
@@ -676,3 +677,195 @@ export class CredentialsCommand extends Command<typeof options, void> {
     }
   }
 }
+
+/**
+ * @description Declarative definitions for each `credentials` subcommand.
+ * @summary Maps subcommand names (`get`, `store`, `setup`, `git-helper`) to their CLI
+ * definitions, including shared version/logging options and help examples, so the `decaf`
+ * CLI bridge can forward each subcommand to {@link CredentialsCommand}.
+ * @const CREDENTIALS_SUBCOMMAND_DEFINITIONS
+ * @type {Record<string, CommandDefinition>}
+ * @memberOf module:utils
+ */
+export const CREDENTIALS_SUBCOMMAND_DEFINITIONS: Record<
+  string,
+  CommandDefinition
+> = {
+  get: withCommonOptions(
+    {
+      name: "get",
+      description:
+        "resolve a secret and print it to stdout (no trailing newline).\n" +
+        "Resolution order: env var -> OS keychain -> legacy plaintext file.\n" +
+        "In CI, set NPM_TOKEN / GH_TOKEN / ATLASSIAN_API_TOKEN as env vars.",
+      options: [
+        {
+          name: "name",
+          flag: "--name <name>",
+          description: "Secret name (npm, github, confluence, or custom)",
+          type: "string",
+          defaultValue: "npm",
+        },
+        {
+          name: "envVar",
+          flag: "--env-var <name>",
+          description:
+            "Override the environment variable name (e.g. GH_PAT instead of GH_TOKEN)",
+          type: "string",
+        },
+        {
+          name: "service",
+          flag: "--service <name>",
+          description:
+            "Override the keychain service label (default: decaf-ts:<name>)",
+          type: "string",
+        },
+        {
+          name: "account",
+          flag: "--account <name>",
+          description: "Override the keychain account label",
+          type: "string",
+        },
+        {
+          name: "legacyFile",
+          flag: "--legacy-file <path>",
+          description:
+            "Override the legacy plaintext file path (emits deprecation warning)",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\nExamples:\n" +
+        "  decaf utils credentials get --name npm\n" +
+        "  decaf utils credentials get --name github --env-var GH_PAT\n" +
+        '  npm config set //registry.npmjs.org/:_authToken "$(decaf utils credentials get --name npm)"\n' +
+        "  decaf utils credentials get --name stripe --env-var STRIPE_SECRET_KEY --legacy-file .stripe-token",
+    },
+    "Show credentials command version"
+  ),
+  store: withCommonOptions(
+    {
+      name: "store",
+      description:
+        "store a secret in the OS keychain for later retrieval by 'get'.\n" +
+        "Requires --value. Supports built-in names (npm, github, confluence) and custom names.",
+      options: [
+        {
+          name: "name",
+          flag: "--name <name>",
+          description: "Secret name (npm, github, confluence, or custom)",
+          type: "string",
+          defaultValue: "npm",
+        },
+        {
+          name: "value",
+          flag: "--value <value>",
+          description: "Secret value to store (required)",
+          type: "string",
+        },
+        {
+          name: "envVar",
+          flag: "--env-var <name>",
+          description:
+            "Override the environment variable name for this secret",
+          type: "string",
+        },
+        {
+          name: "service",
+          flag: "--service <name>",
+          description:
+            "Override the keychain service label (default: decaf-ts:<name>)",
+          type: "string",
+        },
+        {
+          name: "account",
+          flag: "--account <name>",
+          description: "Override the keychain account label",
+          type: "string",
+        },
+        {
+          name: "legacyFile",
+          flag: "--legacy-file <path>",
+          description: "Override the legacy plaintext file path",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\nExamples:\n" +
+        "  decaf utils credentials store --name github --value ghp_xxxxxxxxxxxx\n" +
+        "  decaf utils credentials store --name my-api --env-var MY_API_TOKEN --service 'my-app:api' --account 'ci' --value 'sk_live_xxx'",
+    },
+    "Show credentials command version"
+  ),
+  setup: withCommonOptions(
+    {
+      name: "setup",
+      description:
+        "interactively enroll all built-in secrets (npm, github, confluence) into the OS keychain.\n" +
+        "Prompts for each token, stores it securely, and configures the git credential helper.\n" +
+        "Use --rm to auto-delete legacy plaintext token files after successful enrollment.",
+      options: [
+        {
+          name: "rm",
+          flag: "--rm",
+          description:
+            "Delete legacy plaintext token files (.npmtoken, .token, .confluence-token) after setup",
+          type: "boolean",
+        },
+      ],
+      helpAfter:
+        "\nExamples:\n" +
+        "  decaf utils credentials setup\n" +
+        "  decaf utils credentials setup --rm   # auto-deletes legacy token files",
+    },
+    "Show credentials command version"
+  ),
+  "git-helper": withCommonOptions(
+    {
+      name: "git-helper",
+      description:
+        "configure the OS-native git credential helper only (no secret enrollment).\n" +
+        "macOS: osxkeychain | Linux: libsecret (falls back to store) | Windows: manager.\n" +
+        "This is also run automatically as part of 'setup'.",
+      options: [],
+      helpAfter:
+        "\nExample:\n" + "  decaf utils credentials git-helper",
+    },
+    "Show credentials command version"
+  ),
+};
+
+/**
+ * @description Declarative definition for the `credentials` command group.
+ * @summary Describes the credentials command group and its subcommands, help examples, and
+ * the programmatic `resolveSecret`/`hasSecret` API.
+ * @const CREDENTIALS_GROUP_DEFINITION
+ * @type {CommandDefinition}
+ * @memberOf module:utils
+ */
+export const CREDENTIALS_GROUP_DEFINITION = defineCommand({
+  name: "credentials",
+  description:
+    "manage secrets via the OS keychain with env-var and legacy-file fallbacks.\n\n" +
+    "Resolution order for 'get': env var -> OS keychain -> legacy plaintext file.\n" +
+    "Built-in secrets: npm (NPM_TOKEN), github (GH_TOKEN), confluence (ATLASSIAN_API_TOKEN).\n" +
+    "Custom secrets are supported with --env-var, --service, --account, --legacy-file overrides.\n\n" +
+    "In CI: set the env var as a GitHub/GitLab secret — no keychain access needed.\n" +
+    "Locally: run 'setup' once to enroll secrets in the keychain, then delete plaintext files.",
+  options: [],
+  helpAfter:
+    "\nSubcommands:\n" +
+    "  get         Resolve a secret and print to stdout\n" +
+    "  store       Store a secret in the OS keychain\n" +
+    "  setup       Interactive one-time enrollment of all built-in secrets (--rm to auto-delete legacy files)\n" +
+    "  git-helper  Configure the OS-native git credential helper\n\n" +
+    "Examples:\n" +
+    '  decaf utils credentials get --name npm\n' +
+    "  decaf utils credentials store --name github --value ghp_xxxxxxxxxxxx\n" +
+    "  decaf utils credentials setup\n" +
+    "  decaf utils credentials setup --rm\n" +
+    "  decaf utils credentials git-helper\n\n" +
+    "Programmatic API (TypeScript):\n" +
+    "  import { resolveSecret, hasSecret } from '@decaf-ts/utils';\n" +
+    "  const token = resolveSecret('npm'); // env var -> keychain -> legacy file",
+});

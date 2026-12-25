@@ -3,6 +3,7 @@ import path from "node:path";
 import { LoggingConfig } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { withCommonOptions, workspaceOption } from "../options";
 import { printCommandHelp } from "./help.command";
 
 const options = {
@@ -33,6 +34,41 @@ const options = {
  * @memberOf module:utils
  */
 export class BuildDocsCommand extends Command<typeof options, void> {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `build-docs` command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "build-docs",
+      description: "stage the package README into the docs folder",
+      options: [
+        workspaceOption(
+          "Package root (defaults to the current working directory)"
+        ),
+        {
+          name: "readme",
+          flag: "--readme <file>",
+          description:
+            "README file to stage (defaults to <base-path>/README.md)",
+          type: "string",
+        },
+        {
+          name: "docsDir",
+          flag: "--docs-dir <dir>",
+          description:
+            "Documentation output folder (defaults to <base-path>/docs)",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\nThe docs folder is removed and recreated before the README is copied into it.",
+    },
+    "Show build-docs command version"
+  );
+
   constructor() {
     super("BuildDocsCommand", options);
   }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { LoggingConfig } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { withCommonOptions } from "../options";
 import { readGitModulesDeep } from "./modules.command";
 import { printCommandHelp } from "./help.command";
 
@@ -31,7 +32,50 @@ function normalizeList(value: unknown): string[] {
   return [];
 }
 
+/**
+ * @class NpmTokenCommand
+ * @extends {Command}
+ * @description Links token files into each discovered decaf-ts submodule.
+ * @summary Symlinks the configured token files (for example `.token` and `.npmtoken`)
+ * from the repository root into every module discovered through nested `.gitmodules`.
+ * @example
+ * import { NpmTokenCommand } from "@decaf-ts/utils";
+ * await new NpmTokenCommand().executeWith({ maxTraversal: "2" });
+ * @memberOf module:utils
+ */
 export class NpmTokenCommand extends Command<typeof options, void> {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `npm-token` command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "npm-token",
+      description: "link npm and git token files into each decaf-ts submodule",
+      options: [
+        {
+          name: "maxTraversal",
+          flag: "--max-traversal <depth>",
+          description: "How many nested .gitmodules levels to traverse",
+          type: "string",
+          defaultValue: "2",
+        },
+        {
+          name: "tokenFiles",
+          flag: "--token-files <files...>",
+          description: "Token files to link into each selected module",
+          type: "string[]",
+          defaultValue: [".token", ".npmtoken"],
+        },
+      ],
+      helpAfter:
+        "\nThis command creates symlinks back to the repository root token files for every discovered module.",
+    },
+    "Show npm-token command version"
+  );
+
   constructor() {
     super("NpmTokenCommand", options);
   }

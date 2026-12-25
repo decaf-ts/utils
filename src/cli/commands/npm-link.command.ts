@@ -4,6 +4,7 @@ import { execSync } from "node:child_process";
 import { LoggingConfig } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { withCommonOptions } from "../options";
 import { readGitModulesDeep } from "./modules.command";
 import { printCommandHelp } from "./help.command";
 
@@ -201,6 +202,52 @@ function isLinkableDependencyName(dependency: string): boolean {
  * @memberOf module:utils
  */
 export class NpmLinkCommand extends Command<typeof options, void> {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `npm-link` command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "npm-link",
+      description: "link or relink decaf-ts package internals across modules",
+      options: [
+        {
+          name: "maxTraversal",
+          flag: "--max-traversal <depth>",
+          description: "How many nested .gitmodules levels to traverse",
+          type: "string",
+          defaultValue: "2",
+        },
+        {
+          name: "excludes",
+          flag: "--excludes <items...>",
+          description:
+            "Dependency names or patterns to ignore while linking/unlinking",
+          type: "string[]",
+          defaultValue: ["@decaf-ts/utils", "@decaf-ts/logging"],
+        },
+        {
+          name: "include",
+          flag: "--include <items...>",
+          description: "Module names or paths to target explicitly",
+          type: "string[]",
+        },
+        {
+          name: "operation",
+          flag: "--operation <name>",
+          description:
+            "Operation to run in each module (link, unlink, install, etc.)",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\n`link` creates symlinks for decaf-ts dependencies, `unlink` removes those links and reinstalls, and any other operation is passed through to npm in each selected module.",
+    },
+    "Show npm-link command version"
+  );
+
   constructor() {
     super("NpmLinkCommand", options);
   }

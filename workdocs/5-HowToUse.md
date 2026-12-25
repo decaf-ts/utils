@@ -244,6 +244,12 @@ decaf utils build-docs --base-path ./integrations
 decaf utils build-docs --base-path . --readme ./custom/README.md --docs-dir ./site
 ```
 
+#### Dual ESM/CJS Compilation and Portable Declarations
+
+`BuildScriptsCommand` (`build-scripts`, compiled into `utils/src/cli/commands/build-scripts/`) owns dual-package TypeScript builds. `compile.ts` applies the `bundler` / `nodenext` TypeScript profiles, emits declarations, and rewrites relative `.js` specifiers in the CommonJS output to `.cjs` so Node resolves the CJS graph correctly. Emitted declaration specifiers are also rewritten so consumers can resolve them regardless of their own module-resolution mode (ESM or NodeNext), avoiding non-portable extensionless or `.js`-only imports.
+
+Relevant modules: `compile.ts` (build orchestration and TypeScript profile), `transforms.ts` (specifier rewriting), `diagnostics.ts`, `helpers.ts`, `bundle.ts`, `patch.ts`, and `docs.ts`. No consumer configuration is required; using the `build-scripts --compile`/package build entry point produces both ESM and CJS outputs with portable declarations.
+
 ### Input Module
 
 #### Creating Interactive Prompts

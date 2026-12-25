@@ -4,6 +4,7 @@ import { execSync } from "node:child_process";
 import { LoggingConfig, Logger } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { withCommonOptions, workspaceOption } from "../options";
 import { printCommandHelp } from "./help.command";
 import { resolveSecret, hasSecret } from "./credentials.command";
 
@@ -270,6 +271,67 @@ function resolveTemplatesDir(explicit?: string): string {
  * (env var -> OS keychain -> legacy file) and are never logged.
  */
 export class BundleCommand extends Command<typeof options, void> {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `bundle` command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "bundle",
+      description:
+        "build and publish the @decaf-ts/dist-* aggregate bundle packages",
+      options: [
+        workspaceOption("Workspace root holding the decaf-ts packages"),
+        {
+          name: "target",
+          flag: "--target <dir>",
+          description: "Output folder for the generated bundles",
+          type: "string",
+        },
+        {
+          name: "templates",
+          flag: "--templates <dir>",
+          description: "Folder holding bundles.json and package-template.json",
+          type: "string",
+        },
+        {
+          name: "timeout",
+          flag: "--timeout <seconds>",
+          description: "Wait between publishing two bundles",
+          type: "string",
+        },
+        {
+          name: "dryRun",
+          flag: "--dry-run",
+          description: "Generate manifests only; skip install/publish",
+          type: "boolean",
+          answerKey: "dry-run",
+        },
+        {
+          name: "gitToken",
+          flag: "--git-token <name>",
+          description: "Secret name for the git token",
+          type: "string",
+          defaultValue: "github",
+          answerKey: "git-token",
+        },
+        {
+          name: "npmToken",
+          flag: "--npm-token <name>",
+          description: "Secret name for the npm token",
+          type: "string",
+          defaultValue: "npm",
+          answerKey: "npm-token",
+        },
+      ],
+      helpAfter:
+        "\nUse `--dry-run` to generate manifests only (no install or publish). Token values are resolved via the credentials resolver and are never logged.",
+    },
+    "Show bundle command version"
+  );
+
   constructor() {
     super("BundleCommand", options);
   }

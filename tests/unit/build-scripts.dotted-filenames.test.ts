@@ -112,8 +112,8 @@ describe("BuildScripts dotted filenames", () => {
 
       expect(esmOutput).toContain('from "./dep.command.js"');
       expect(cjsOutput).toContain('require("./dep.command.cjs")');
-      expect(esmTypesOutput).toContain('from "./dep.command.d.mts"');
-      expect(cjsTypesOutput).toContain('from "./dep.command.d.cts"');
+      expect(esmTypesOutput).toContain('from "./dep.command.mjs"');
+      expect(cjsTypesOutput).toContain('from "./dep.command.cjs"');
     } finally {
       process.chdir(originalCwd);
       fs.rmSync(tempDir, { recursive: true, force: true });

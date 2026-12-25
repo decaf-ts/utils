@@ -27,7 +27,7 @@ A comprehensive TypeScript utility library providing robust tools for command-li
 
 Documentation available [here](https://decaf-ts.github.io/utils/)
 
-Minimal size: 34.4 KB kb gzipped
+Minimal size: 279.1 KB kb gzipped
 
 ### Description
 
@@ -38,6 +38,7 @@ The CLI module provides a structured framework for creating command-line applica
 - Abstract `Command` class for implementing custom CLI commands with standardized input handling, logging, and execution flow
 - Command option handling with support for common flags like verbose, version, help, etc.
 - Standardized command execution flow with proper error handling
+- Built-in commands exposed as standalone bins and through `decaf utils ...`: `build-scripts`, `compile-matrix`, `credentials`, `mirror-repo`, `modules`, `npm-link`, `npm-token`, `release-chain`, `release-chain-dispatch`, `run-all`, `tag-release`, `bundle`, and `build-docs`
 
 #### Input Module
 The Input module offers tools for handling user input and command-line arguments:
@@ -50,8 +51,9 @@ The Input module offers tools for handling user input and command-line arguments
 The Utils module contains a wide range of utility functions:
 - **File System Operations**: Reading, writing, copying, and deleting files and directories
 - **Package Management**: Retrieving package information, managing dependencies, and version handling
-- **HTTP Utilities**: Simple client for downloading files from URLs
-- **Text Processing**: String interpolation, case conversion (camelCase, snake_case, etc.), and regular expression utilities
+- **HTTP Utilities**: Simple client for downloading files from URLs (`HttpClient.downloadFile`)
+- **Process Utilities**: `runCommand`, `spawnCommand`, `lockify`, and `chainAbortController` for spawning and coordinating child processes
+- **Text Processing**: `patchString`/`patchFile` literal replacement helpers. Case conversion and placeholder interpolation (`toCamelCase`, `toSnakeCase`, `toENVFormat`, `patchPlaceholders`, etc.) live in `@decaf-ts/logging`, not `@decaf-ts/utils`.
 - **Environment Handling**: Working with environment variables and configuration
 
 #### Writers Module
@@ -74,8 +76,8 @@ This library serves as a light version of the Decaf CLI tool, providing all the 
 
 ### How to Use
 
-- [Initial Setup](./tutorials/For%20Developers.md#_initial-setup_)
-- [Installation](./tutorials/For%20Developers.md#installation)
+- [Initial Setup](./workdocs/tutorials/For%20Developers.md#_initial-setup_)
+- [Installation](./workdocs/tutorials/For%20Developers.md#installation)
 
 ## Examples
 
@@ -86,36 +88,31 @@ This library serves as a light version of the Decaf CLI tool, providing all the 
 The Command class provides a foundation for creating custom CLI commands with standardized input handling and execution flow.
 
 ```typescript
-import { Command, CommandOptions } from '@decaf-ts/utils';
+import { Command } from '@decaf-ts/utils';
+import type { LoggingConfig } from '@decaf-ts/logging';
 
-// Define input options interface
-interface MyCommandOptions {
-  filename: string;
-  dryRun: boolean;
-}
+// Option definitions use Node's parseArgs option shape
+const options = {
+  filename: {
+    type: 'string',
+    short: 'f',
+    default: 'output.txt'
+  },
+  dryRun: {
+    type: 'boolean',
+    short: 'd',
+    default: false
+  }
+} as const;
 
 // Create a custom command class
-class MyCommand extends Command<MyCommandOptions, string> {
+class MyCommand extends Command<typeof options, string> {
   constructor() {
-    // Define command options with their configurations
-    const options: CommandOptions<MyCommandOptions> = {
-      filename: {
-        type: 'string',
-        short: 'f',
-        default: 'output.txt'
-      },
-      dryRun: {
-        type: 'boolean',
-        short: 'd',
-        default: false
-      }
-    };
-
     super('my-command', options);
   }
 
   // Override the help method to provide custom help information
-  protected help(): void {
+  protected override help(): void {
     this.log.info(`
       Usage: my-command [options]
 
@@ -128,8 +125,12 @@ class MyCommand extends Command<MyCommandOptions, string> {
   }
 
   // Implement the run method to define command behavior
-  protected async run(answers: { filename: string; dryRun: boolean }): Promise<string> {
-    this.log.info(`Running command with filename: ${answers.filename}, dryRun: ${answers.dryRun}`);
+  protected async run(
+    answers: LoggingConfig & Record<string, unknown>
+  ): Promise<string> {
+    const filename = String(answers.filename);
+    const dryRun = Boolean(answers.dryRun);
+    this.log.info(`Running command with filename: ${filename}, dryRun: ${dryRun}`);
 
     // Command implementation here
 
@@ -137,7 +138,7 @@ class MyCommand extends Command<MyCommandOptions, string> {
   }
 }
 
-// Execute the command
+// Execute the command (parses process.argv through UserInput.parseArgs)
 async function main() {
   const command = new MyCommand();
   const result = await command.execute();
@@ -253,9 +254,9 @@ if (hasSecret('github')) {
   const ghToken = resolveSecret('github');
 }
 
-// Custom secret with overrides
+// Custom secret with overrides (programmatic keys are env/service/account/legacyFile)
 const apiKey = resolveSecret('my-api', {
-  envVar: 'MY_API_TOKEN',
+  env: 'MY_API_TOKEN',
   service: 'my-app:api',
   account: 'ci',
   legacyFile: '.my-api-token',
@@ -287,7 +288,8 @@ overrides, then runs `npm install` and `npm publish --access public` in each
 generated bundle folder (waiting `--timeout` seconds between publishes).
 Tokens are resolved through the credentials resolver (env var -> OS keychain ->
 legacy file) and are never logged. `--dry-run` (or `DRY_RUN=1`) generates the
-manifests only.
+manifests only. `--timeout` defaults to the `TIMEOUT` environment variable or `20`
+seconds; `--templates` defaults to the packaged assets in `@decaf-ts/utils`.
 
 ```sh
 # Preview the generated manifests without installing or publishing
@@ -310,11 +312,19 @@ the README (default `<base-path>/README.md`) into it as `docs/README.md`.
 ```sh
 build-docs
 build-docs --base-path ./integrations
+build-docs --base-path . --readme ./custom/README.md --docs-dir ./site
 
 # Via the decaf CLI wrapper
 decaf utils build-docs
 decaf utils build-docs --base-path ./integrations
+decaf utils build-docs --base-path . --readme ./custom/README.md --docs-dir ./site
 ```
+
+#### Dual ESM/CJS Compilation and Portable Declarations
+
+`BuildScriptsCommand` (`build-scripts`, compiled into `utils/src/cli/commands/build-scripts/`) owns dual-package TypeScript builds. `compile.ts` applies the `bundler` / `nodenext` TypeScript profiles, emits declarations, and rewrites relative `.js` specifiers in the CommonJS output to `.cjs` so Node resolves the CJS graph correctly. Emitted declaration specifiers are also rewritten so consumers can resolve them regardless of their own module-resolution mode (ESM or NodeNext), avoiding non-portable extensionless or `.js`-only imports.
+
+Relevant modules: `compile.ts` (build orchestration and TypeScript profile), `transforms.ts` (specifier rewriting), `diagnostics.ts`, `helpers.ts`, `bundle.ts`, `patch.ts`, and `docs.ts`. No consumer configuration is required; using the `build-scripts --compile`/package build entry point produces both ESM and CJS outputs with portable declarations.
 
 ### Input Module
 
@@ -460,8 +470,8 @@ console.log('TypeScript files:', files);
 // Copy a file
 copyFile('./source.txt', './destination.txt');
 
-// Rename a file
-renameFile('./old-name.txt', './new-name.txt');
+// Rename a file (async)
+await renameFile('./old-name.txt', './new-name.txt');
 
 // Delete a file or directory
 deletePath('./temp');
@@ -534,16 +544,16 @@ downloadExample().catch(console.error);
 #### Text Processing
 
 ```typescript
-import { 
-  padEnd, 
-  patchPlaceholders, 
-  patchString, 
-  toCamelCase, 
-  toSnakeCase, 
-  toKebabCase, 
-  toPascalCase, 
-  toENVFormat 
-} from '@decaf-ts/utils';
+import { patchString } from '@decaf-ts/utils';
+import {
+  padEnd,
+  patchPlaceholders,
+  toCamelCase,
+  toSnakeCase,
+  toKebabCase,
+  toPascalCase,
+  toENVFormat
+} from '@decaf-ts/logging';
 
 // Pad a string
 const padded = padEnd('Hello', 10, '-');
@@ -623,6 +633,16 @@ writer.error('Command not found: node');  // This will be logged as an error
 ```
 
 
+## FAQ / Known Issues
+
+- **Testing helpers are not in `@decaf-ts/utils`.** There is no `@decaf-ts/utils/tests` export. Use `@decaf-ts/for-testing` (backend helpers such as `TestReporter`, `ReportExpect`, `itReportsOnFailure`) and `@decaf-ts/for-testing/ui` for UI helpers. The package boundary is enforced by `tests/unit/no-testing-runtime-dependency.test.ts`.
+- **Text helpers (`toCamelCase`, `padEnd`, `patchPlaceholders`, ...) are imported from `@decaf-ts/logging`.** Only `patchString`/`patchFile` live in `@decaf-ts/utils`.
+- **`credentials` standalone flags differ from `decaf utils credentials`.** The standalone command uses the `Command` parser (`--action`, `--name`, `--envVar`, `--service`, `--account`, `--legacyFile`, `--value`, `--rm`). The `decaf utils credentials` wrapper exposes subcommands (`get`, `store`, `setup`, `git-helper`) with hyphenated `--env-var`, `--legacy-file` flags.
+- **`--secret` / tokens resolution order.** `resolveSecret(name, overrides)` checks the environment variable first, then the OS keychain, then the legacy plaintext file. Custom names default to `<UPPER_NAME>_TOKEN`, service `decaf-ts:<name>`, account `default`, legacy file `.<name>-token`. Overrides passed to `resolveSecret` use the keys `env`, `service`, `account`, `legacyFile` (not `envVar`).
+- **`build-docs` refuses dangerous `--docs-dir` values.** It throws when the resolved docs directory is the filesystem root or the base path itself.
+- **`bundle` needs both template files.** It reads `bundles.json` and `package-template.json` from `--templates` or the packaged assets; use `--dry-run` (or `DRY_RUN=1`) to generate manifests without installing/publishing.
+- **`installDependencies` / `getDependencies` locations.** Both operate on `process.cwd()` by default; pass a package root to `getDependencies(root)` when you need another package.
+
 ## Coding Principles
 
 - group similar functionality in folders (analog to namespaces but without any namespace declaration)
@@ -665,11 +685,11 @@ If you have bug reports, questions or suggestions please [create a new issue](ht
 
 ## Contributing
 
-I am grateful for any contributions made to this project. Please read [this](./workdocs/98-Contributing.md) to get started.
+I am grateful for any contributions made to this project. Please read [this](./workdocs/tutorials/Contributing.md) to get started.
 
 ## Supporting
 
-The first and easiest way you can support it is by [Contributing](./workdocs/98-Contributing.md). Even just finding a typo in the documentation is important.
+The first and easiest way you can support it is by [Contributing](./workdocs/tutorials/Contributing.md). Even just finding a typo in the documentation is important.
 
 Financial support is always welcome and helps keep both me and the project alive and healthy.
 

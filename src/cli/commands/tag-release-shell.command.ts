@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import { LoggingConfig } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { withCommonOptions } from "../options";
 import { UserInput } from "../../input/input";
 import { NoCIFLag } from "../../utils/constants";
 import { printCommandHelp } from "./help.command";
@@ -42,7 +43,86 @@ const options = {
   },
 };
 
+/**
+ * @class TagReleaseCommand
+ * @extends {Command}
+ * @description Tags, commits, pushes, and optionally publishes a release from the shell.
+ * @summary Prompts for or accepts a release tag and message, validates the branch, bumps
+ * the version, pushes tags, and publishes when a skip-CI message requests a local publish.
+ * @example
+ * import { TagReleaseCommand } from "@decaf-ts/utils";
+ * await new TagReleaseCommand().executeWith({ tag: "patch", message: "JIRA-1 fix login" });
+ * @memberOf module:utils
+ */
 export class TagReleaseCommand extends Command<typeof options, void> {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `tag-release` command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "tag-release",
+      description: "tag, commit, push, and publish a release",
+      options: [
+        {
+          name: "public",
+          flag: "--public",
+          description: "Publish the release to the public npm registry",
+          type: "boolean",
+        },
+        {
+          name: "private",
+          flag: "--private",
+          description: "Publish the release to the restricted npm registry",
+          type: "boolean",
+        },
+        {
+          name: "gitToken",
+          flag: "--git-token <name>",
+          description: "Secret name for the git push token",
+          type: "string",
+          defaultValue: "github",
+        },
+        {
+          name: "npmToken",
+          flag: "--npm-token <name>",
+          description: "Secret name for the npm publish token",
+          type: "string",
+          defaultValue: "npm",
+        },
+        {
+          name: "gitUser",
+          flag: "--git-user <name>",
+          description: "Git user name to embed in authenticated pushes",
+          type: "string",
+        },
+        {
+          name: "allowFromBranch",
+          flag: "--allow-from-branch",
+          description: "Skip the master/main branch guard",
+          type: "boolean",
+        },
+        {
+          name: "tag",
+          flag: "--tag <tag>",
+          description: "Release tag to create",
+          type: "string",
+        },
+        {
+          name: "message",
+          flag: "--message <message>",
+          description: "Release message to use",
+          type: "string",
+        },
+      ],
+      helpAfter:
+        "\nIf tag or message are omitted, the command prompts interactively. Tokens are resolved via the credentials command (env var → OS keychain → legacy file).",
+    },
+    "Show tag-release command version"
+  );
+
   constructor() {
     super("TagReleaseCommand", options);
   }

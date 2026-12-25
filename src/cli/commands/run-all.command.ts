@@ -4,6 +4,7 @@ import { execSync } from "node:child_process";
 import { LoggingConfig } from "@decaf-ts/logging";
 import { Command } from "../command";
 import { DefaultCommandValues } from "../constants";
+import { withCommonOptions, workspaceOption } from "../options";
 import { readGitModules } from "./modules.command";
 import { printCommandHelp } from "./help.command";
 
@@ -18,7 +19,44 @@ const options = {
   },
 };
 
+/**
+ * @class RunAllCommand
+ * @extends {Command}
+ * @description Runs a shell command across every module listed in `.gitmodules`.
+ * @summary Discovers modules from the base path's `.gitmodules` and executes the supplied
+ * command in each module, stopping on the first failure.
+ * @example
+ * import { RunAllCommand } from "@decaf-ts/utils";
+ * await new RunAllCommand().executeWith({ command: "npm test" });
+ * @memberOf module:utils
+ */
 export class RunAllCommand extends Command<typeof options, void> {
+  /**
+   * @static
+   * @description Declarative CLI metadata for the `run-all` command.
+   * @summary Defines the command flags, help text, and shared options.
+   * @type {CommandDefinition}
+   */
+  static override definition = withCommonOptions(
+    {
+      name: "run-all",
+      description: "run a shell command across every module listed in .gitmodules",
+      options: [
+        workspaceOption(
+          "Directory to read .gitmodules from (defaults to the current working directory)"
+        ),
+        {
+          name: "command",
+          flag: "--command <cmd>",
+          description: "Shell command to execute in each module",
+          type: "string",
+        },
+      ],
+      helpAfter: "\nThe command stops on the first failing module command.",
+    },
+    "Show run-all command version"
+  );
+
   constructor() {
     super("RunAllCommand", options);
   }

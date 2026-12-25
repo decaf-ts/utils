@@ -1,5 +1,6 @@
 import { ParseArgsResult } from "../input/types";
 import { CommandOptions } from "./types";
+import { CommandDefinition } from "./options";
 import { UserInput } from "../input/input";
 import { DefaultCommandOptions, DefaultCommandValues } from "./constants";
 import { getDependencies, getPackageVersion } from "../utils/fs";
@@ -32,6 +33,15 @@ export abstract class Command<I, R> extends LoggedClass {
    * @type {Logger}
    */
   static log: Logger;
+  /**
+   * @static
+   * @description Declarative CLI metadata for the command.
+   * @summary Optional {@link CommandDefinition} describing the command name, description,
+   * options, aliases, and help epilogue so the `decaf` CLI can render and forward the
+   * command from a single source of truth.
+   * @type {CommandDefinition}
+   */
+  static definition?: CommandDefinition;
 
   protected constructor(
     protected name: string,
@@ -114,10 +124,140 @@ export abstract class Command<I, R> extends LoggedClass {
   ): Promise<R | string | void>;
 
   /**
+   * @description Executes the command from pre-parsed values instead of parsing argv.
+   * @summary Merges default command values, per-option defaults, and the supplied values,
+   * accumulates them through the logging environment, then handles `--version`, `--help`,
+   * and banner output before delegating to {@link run}. This entry point is used by the
+   * `decaf` CLI bridge, which parses options with Commander and forwards the resulting
+   * values to the underlying `utils` command.
+   * @param {Record<string, unknown>} [values={}] - Parsed option values, optionally containing a `positionals` array.
+   * @param {Object} [options={}] - Execution overrides.
+   * @param {boolean} [options.showBanner] - Set to `false` to suppress banner output even when `banner` is enabled in the environment.
+   * @param {string | function(): string} [options.version] - Version string (or provider) returned when `version` is requested; defaults to the package version.
+   * @param {function(): (void | Promise<void>)} [options.help] - Help renderer invoked when `help` is requested; defaults to {@link help}.
+   * @param {ParseArgsResult} [options.parsedArgs] - Pre-parsed arguments passed to {@link help}; synthesized from `values` when omitted.
+   * @returns {Promise<R | string | void>} The command result, the version/help output, or `void`.
+   * @throws {Error} Propagates any error thrown by {@link run}.
+   * @mermaid
+   * %%{init: {'theme': 'base', 'themeVariables': { 'actorBkg': '#e8f1fb', 'actorBorder': '#9db8d6', 'signalColor': '#5b6b8c', 'labelBoxBkgColor': '#f3e8fb', 'labelBoxBorderColor': '#b79ad6', 'noteBkgColor': '#fff6dd', 'noteBorderColor': '#dcc58a', 'activationBkgColor': '#e8f1fb', 'activationBorderColor': '#9db8d6' }}}%%
+   * sequenceDiagram
+   *   autonumber
+   *   participant Caller
+   *   participant Command
+   *   participant LoggedEnvironment
+   *   participant printBanner
+   *   Caller->>Command: executeWith(values, options)
+   *   activate Command
+   *   Command->>LoggedEnvironment: accumulate(resolvedValues)
+   *   activate LoggedEnvironment
+   *   LoggedEnvironment-->>Command: accumulated environment
+   *   deactivate LoggedEnvironment
+   *   alt version requested
+   *     Command-->>Caller: version string
+   *   else help requested
+   *     Command->>Command: help output
+   *     Command-->>Caller: help
+   *   else banner enabled
+   *     Command->>printBanner: printBanner(log)
+   *     activate printBanner
+   *     printBanner-->>Command: written
+   *     deactivate printBanner
+   *     Command->>Command: await run(env)
+   *     Command-->>Caller: result
+   *   else banner disabled
+   *     Command->>Command: await run(env)
+   *     Command-->>Caller: result
+   *   end
+   *   deactivate Command
+   */
+  async executeWith(
+    values: Record<string, unknown> = {},
+    options: {
+      showBanner?: boolean;
+      version?: string | (() => string);
+      help?: () => void | Promise<void>;
+      parsedArgs?: ParseArgsResult;
+    } = {}
+  ): Promise<R | string | void> {
+    const { positionals = [], ...rest } = values as {
+      positionals?: string[];
+    };
+    const commandDefaults: Record<string, unknown> = {};
+    for (const [key, option] of Object.entries(this.inputs ?? {})) {
+      commandDefaults[key] = (
+        option as { default?: unknown } | undefined
+      )?.default;
+    }
+    const resolvedValues = Object.assign(
+      {},
+      DefaultCommandValues,
+      commandDefaults,
+      rest
+    );
+    const accumulated: Record<string, unknown> =
+      LoggedEnvironment.accumulate(
+        resolvedValues
+      ) as unknown as Record<string, unknown>;
+    const env: Record<string, unknown> = {};
+    for (const key of Object.keys(resolvedValues)) {
+      const value = resolvedValues[key];
+      env[key] =
+        value !== null && typeof value === "object"
+          ? value
+          : accumulated[key];
+    }
+    env.positionals = positionals;
+    const parsedArgs: ParseArgsResult = options.parsedArgs ?? {
+      values: rest as ParseArgsResult["values"],
+      positionals,
+    };
+    const { version, help, banner } = env as {
+      version?: unknown;
+      help?: unknown;
+      banner?: unknown;
+    };
+
+    if (version) {
+      if (options.version !== undefined) {
+        return typeof options.version === "function"
+          ? options.version()
+          : options.version;
+      }
+      return getPackageVersion();
+    }
+
+    if (help) {
+      if (options.help) return options.help();
+      return this.help(parsedArgs);
+    }
+
+    if (options.showBanner !== false && banner)
+      printBanner(
+        this.log.for(printBanner, {
+          timestamp: false,
+          style: false,
+          context: false,
+          logLevel: false,
+        })
+      );
+
+    let result;
+    // eslint-disable-next-line no-useless-catch
+    try {
+      result = await this.run(env as any);
+    } catch (e: unknown) {
+      throw e;
+    }
+
+    return result as R;
+  }
+
+  /**
    * @async
    * @description Executes the command.
-   * @summary This method handles the overall execution flow of the command, including parsing arguments,
-   * setting up logging, checking for version or help requests, and running the command.
+   * @summary Parses process arguments with {@link UserInput} and delegates the execution
+   * flow (values accumulation, version/help handling, banner output, and {@link run}) to
+   * {@link executeWith}.
    * @returns {Promise<R | string | void>} A promise that resolves with the command's result.
    *
    * @mermaid
@@ -147,38 +287,9 @@ export abstract class Command<I, R> extends LoggedClass {
    */
   async execute(): Promise<R | string | void> {
     const args: ParseArgsResult = UserInput.parseArgs(this.inputs);
-    const env: any = LoggedEnvironment.accumulate(
-      DefaultCommandValues
-    ).accumulate(args.values);
-    env.positionals = args.positionals;
-    const { version, help, banner } = env;
-
-    if (version) {
-      return getPackageVersion();
-    }
-
-    if (help) {
-      return this.help(args);
-    }
-
-    if (banner)
-      printBanner(
-        this.log.for(printBanner, {
-          timestamp: false,
-          style: false,
-          context: false,
-          logLevel: false,
-        })
-      );
-
-    let result;
-    // eslint-disable-next-line no-useless-catch
-    try {
-      result = await this.run(env as any);
-    } catch (e: unknown) {
-      throw e;
-    }
-
-    return result as R;
+    return this.executeWith(
+      { ...args.values, positionals: args.positionals },
+      { showBanner: true, parsedArgs: args }
+    );
   }
 }
